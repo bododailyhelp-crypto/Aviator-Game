@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Aviator Game</title>
+    
+    <!-- FIREBASE SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+    <style>
+        /* सामान्य स्टाइल */
+        * { box-sizing: border-box; }
+        html, body { 
+            height: 100%; 
+            width: 100%; 
+            margin: 0; 
+            padding: 0; 
+            overflow: hidden; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: #101018; 
+            color: #f1f1f1; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+        }
+        
+        /* ऑथेंटिकेशन स्टाइल */
+        #auth-container { width: 100%; max-width: 400px; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .auth-form { width: 100%; background: #1a1a2e; padding: 25px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.1); }
+        .auth-form h2 { text-align: center; margin-top: 0; margin-bottom: 20px; color: #ffc107; }
+        .input-group { margin-bottom: 15px; }
+        .input-group input { width: 100%; padding: 12px; border: 1px solid rgba(255, 255, 255, 0.2); background-color: #101018; color: white; border-radius: 4px; font-size: 16px; }
+        .submit-btn { width: 100%; padding: 12px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; margin-top: 10px; }
+        #login-btn { background-color: #007bff; color: white; }
+        #signup-btn { background-color: #28a745; color: white; }
+        .auth-message { margin-top: 15px; color: #e63946; text-align: center; min-height: 20px; }
+        .toggle-link { text-align: center; margin-top: 20px; font-size: 14px; color: #ccc; }
+        .toggle-link a { color: #ffc107; text-decoration: none; font-weight: bold; cursor: pointer; }
+        
+        /* गेम स्टाइल */
+        #game-container { 
+            display: none; 
+            position: relative; 
+            width: 100%; 
+            height: 100%; 
+            max-width: 1400px;
+            max-height: 850px;
+            background: #1a1a2e; 
+            padding: 10px; 
+            display: flex;
+            flex-direction: column; 
+            text-align: center; 
+            border-radius: 15px; 
+            border: 1px solid rgba(255, 255, 255, 0.1); 
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); 
+        }
+        #top-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 5px 10px; flex-shrink: 0; }
+        #top-bar-left, #top-bar-right { display: flex; gap: 10px; }
+        #withdrawal-container, #wallet-container, #logout-btn { background: #2a2a4e; padding: 4px 10px; border-radius: 15px; display: flex; align-items: center; gap: 6px; border: 1px solid rgba(255, 255, 255, 0.1); z-index: 10; cursor: pointer; font-size: 0.8rem; }
+        #logout-btn { background-color: #e63946; }
+        h1 { margin: 5px 0; font-size: 1rem; flex-shrink: 0; }
+        
+        #game-screen { position: relative; width: 100%; background: #2a2a4e; border-radius: 15px; overflow: hidden; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; flex-grow: 1; min-height: 150px; }
+        #airplane-container { position: absolute; bottom: 5px; left: 10px; font-size: 30px; transition: all 0.05s linear; z-index: 2; }
+        
+        #multiplier-container { display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1; }
+        #crash-text { display: none; font-weight: bold; color: #ffc107; font-size: clamp(1.5rem, 6vw, 2.2rem); }
+        #multiplier-value { font-weight: bold; color: #ffffff; transition: font-size 0.3s ease, color 0.3s ease; font-size: clamp(2.5rem, 12vw, 4rem); }
+        #multiplier-value.countdown-text { font-size: clamp(1.2rem, 8vw, 1.8rem); font-weight: normal; }
+        
+        #controls { display: grid; grid-template-columns: 1fr; gap: 10px; flex-shrink: 0; }
+        .betting-panel { background: #2a2a4e; padding: 10px; border-radius: 10px; display: flex; flex-direction: column; }
+        .quick-bet-container { display: flex; gap: 5px; margin-bottom: 8px; }
+        .quick-bet-btn { background-color: #3a3a5e; border: 1px solid rgba(255, 255, 255, 0.2); padding: 5px; font-size: 12px; flex-grow: 1; border-radius: 4px; color: white; cursor: pointer; }
+        .control-row { display: flex; gap: 10px; margin-bottom: 10px; }
+        input[type="number"] { padding: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background-color: #1a1a2e; color: white; border-radius: 4px; width: 100%; text-align: center; }
+        .action-button { width: 100%; padding: 15px 5px; font-size: 18px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
+        .bet-button { background-color: #28a745; color: white;}
+        .bet-button.waiting-bet { background-color: #ffc107; color: #212529; }
+        .bet-button:disabled { background-color: #5a6268; cursor: not-allowed; }
+        .cashout-button { background-color: #007bff; color: white; display: none; }
+        .panel-message { margin-top: auto; font-size: 1em; font-weight: bold; color: #d1d5db; min-height: 22px; padding-top: 5px;}
+
+        #pending-requests-container { margin-top: 10px; background: #2a2a4e; border-radius: 10px; padding: 10px; height: 70px; overflow-y: auto; text-align: left; border: 1px solid rgba(255, 255, 255, 0.1); flex-shrink: 0; }
+        #requests-list { list-style: none; padding: 0; margin: 0; }
+        .request-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #3a3a5e; font-size: 14px; }
+        .request-details { flex-grow: 1; display: flex; align-items: center; gap: 10px;}
+        .request-type { padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; color: white; }
+        .request-type.withdrawal { background-color: #e63946; }
+        .request-type.deposit { background-color: #28a745; }
+        .request-status { font-size: 12px; font-weight: bold; padding: 3px 8px; border-radius: 4px;}
+        .status-pending { background-color: #ffc107; color: #212529; }
+        .status-approved { background-color: #28a745; color: white; }
+        .status-rejected { background-color: #dc3545; color: white; }
+
+        .modal { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.7); justify-content: center; align-items: center; }
+        .modal-content { background-color: #2a2a4e; padding: 25px; border: 1px solid rgba(255,255,255,0.2); width: 90%; max-width: 400px; border-radius: 15px; text-align: center; position: relative; }
+        .close-button { color: #aaa; position: absolute; top: 10px; right: 20px; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .modal-content input { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid rgba(255, 255, 255, 0.2); background-color: #1a1a2e; color: white; border-radius: 4px; font-size: 16px;}
+        .modal-content button { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; }
+        #withdrawal-message, #deposit-message { min-height: 20px; margin-top: 10px; font-weight: bold; }
+        
+        #qrcode-container { display: flex; justify-content: center; margin-top: 15px; }
+        #static-qr-image { width: 220px; height: 220px; border-radius: 10px; }
+
+        .quick-deposit-container { margin-bottom: 15px; }
+        .quick-deposit-row { display: flex; gap: 10px; }
+        .quick-deposit-row:first-child { margin-bottom: 10px; }
+        .quick-deposit-btn { background-color: #3a3a5e; border: 1px solid rgba(255, 255, 255, 0.2); padding: 10px; font-size: 14px; flex-grow: 1; border-radius: 4px; color: white; cursor: pointer; }
+        
+        .round-support-button { position: absolute; top: 20px; left: 20px; width: 35px; height: 35px; border-radius: 50%; background-color: #0088cc; color: white; display: flex; justify-content: center; align-items: center; font-size: 20px; text-decoration: none; z-index: 5; transition: transform 0.2s ease; }
+        .round-support-button:hover { transform: scale(1.1); }
+        
+        @media (min-width: 600px) {
+            #game-container { width: 98vw; height: 95vh; padding: 15px;}
+            #controls { grid-template-columns: 1fr 1fr; }
+            .action-button { padding: 20px 5px; font-size: 20px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="auth-container">
+        <!-- लॉगिन और साइनअप फ़ॉर्म -->
+        <form id="login-form" class="auth-form"><h2>Login</h2><div class="input-group"><input type="email" id="login-email" placeholder="Email" required></div><div class="input-group"><input type="password" id="login-password" placeholder="Password" required></div><button type="submit" id="login-btn" class="submit-btn">Login</button><p id="login-message" class="auth-message"></p><p class="toggle-link">Don't have an account yet? <a id="show-signup-link">Sign up</a></p></form>
+        <form id="signup-form" class="auth-form" style="display: none;"><h2>Create Account</h2><div class="input-group"><input type="text" id="signup-name" placeholder="Name" required></div><div class="input-group"><input type="email" id="signup-email" placeholder="Email" required></div><div class="input-group"><input type="password" id="signup-password" placeholder="Password (min. 6 characters)" required></div><button type="submit" id="signup-btn" class="submit-btn">Sign Up</button><p id="signup-message" class="auth-message"></p><p class="toggle-link">Already have an account? <a id="show-login-link">Login</a></p></form>
+    </div>
+    <div id="game-container">
+        <!-- गेम UI -->
+        <div id="top-bar"><div id="top-bar-left"><div id="withdrawal-container">💸 Withdrawal</div></div><div id="top-bar-right"><div id="wallet-container">💳<span id="wallet-balance">₹0.00</span></div><div id="logout-btn">🚪 Logout</div></div></div><h1>🚀 Aviator</h1>
+        <div id="game-screen">
+            <div id="multiplier-container">
+                <span id="crash-text"></span>
+                <span id="multiplier-value">1.00x</span>
+            </div>
+            <div id="airplane-container">🚀</div>
+        </div>
+        <div id="controls"><div class="betting-panel" data-panel-id="0"><div class="quick-bet-container"><button class="quick-bet-btn" data-amount="10">₹10</button><button class="quick-bet-btn" data-amount="100">₹100</button><button class="quick-bet-btn" data-amount="500">₹500</button></div><div class="control-row"><input type="number" class="bet-amount" value="10" min="1"></div><button class="action-button bet-button">Place Bet</button><button class="action-button cashout-button">Cash Out</button><div class="panel-message"></div></div><div class="betting-panel" data-panel-id="1"><div class="quick-bet-container"><button class="quick-bet-btn" data-amount="1000">₹1000</button><button class="quick-bet-btn" data-amount="3000">₹3000</button><button class="quick-bet-btn" data-amount="5000">₹5000</button></div><div class="control-row"><input type="number" class="bet-amount" value="10" min="1"></div><button class="action-button bet-button">Place Bet</button><button class="action-button cashout-button">Cash Out</button><div class="panel-message"></div></div></div>
+        <div id="pending-requests-container"><ul id="requests-list"></ul></div>
+    </div>
+    
+    <!-- Modals -->
+    <div id="withdrawal-modal" class="modal"><div class="modal-content"><span class="close-button" id="close-withdrawal-modal">&times;</span><h2>Withdraw Funds</h2><input type="number" id="withdrawal-amount" placeholder="Enter Amount" required><input type="text" id="upi-id" placeholder="Enter Your UPI ID" required><button id="process-withdrawal-btn" style="background-color: #007bff; color: white;">Withdraw Now</button><p id="withdrawal-message"></p></div></div>
+    
+    <div id="deposit-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-deposit-modal">&times;</span>
+            <h2>Add Funds</h2>
+            <a href="https://t.me/+OsO-fDBWrjMyZmM1" target="_blank" class="round-support-button">💬</a>
+            <input type="number" id="deposit-amount" placeholder="Enter Amount" required>
+            <div class="quick-deposit-container">
+                <div class="quick-deposit-row"><button class="quick-deposit-btn" data-amount="500">₹500</button><button class="quick-deposit-btn" data-amount="1000">₹1000</button><button class="quick-deposit-btn" data-amount="2500">₹2500</button></div>
+                <div class="quick-deposit-row"><button class="quick-deposit-btn" data-amount="5000">₹5000</button><button class="quick-deposit-btn" data-amount="10000">₹10000</button></div>
+            </div>
+            <button id="show-qr-btn" style="background-color: #28a745; color: white;">Add Amount</button>
+            <p id="deposit-message"></p>
+        </div>
+    </div>
+    
+    <div id="qr-code-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-qr-modal">&times;</span>
+            <h2>Scan to Pay</h2>
+            <p>Scan and manually pay: <strong id="qr-amount"></strong></p>
+            <div id="qrcode-container">
+                <img id="static-qr-image" src="https://cdn0030.qrcodechimp.com/qr/PROD/68935c68903938335e7424db/fm/img_20250806_191623.png?v=1754488046091" alt="Scan to Pay">
+            </div>
+            <p style="font-size: 14px; color: #aaa; margin-top: 15px;">After payment, an admin will approve your request.</p>
+        </div>
+    </div>
+
+
+    <script>
+        // === FIREBASE CONFIGURATION ===
+        const firebaseConfig = { apiKey: "AIzaSyD6TJaaKB3was0JZsCbivLpO9f970ERbdA", authDomain: "bodo-movie.firebaseapp.com", databaseURL: "https://bodo-movie-default-rtdb.firebaseio.com", projectId: "bodo-movie", storageBucket: "bodo-movie.firebasestorage.app", messagingSenderId: "637580228534", appId: "1:637580228534:web:7993b9ff88a78d2df2f317" };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const database = firebase.database();
+        
+        // === ऑथेंटिकेशन लॉजिक ===
+        const authContainer = document.getElementById('auth-container'), gameContainer = document.getElementById('game-container'), logoutBtn = document.getElementById('logout-btn'), loginForm = document.getElementById('login-form'), signupForm = document.getElementById('signup-form'), showSignupLink = document.getElementById('show-signup-link'), showLoginLink = document.getElementById('show-login-link');
+        let gameLoopTimeout, countdownInterval;
+        showSignupLink.addEventListener('click', () => { loginForm.style.display = 'none'; signupForm.style.display = 'block'; });
+        showLoginLink.addEventListener('click', () => { signupForm.style.display = 'none'; loginForm.style.display = 'block'; });
+        auth.onAuthStateChanged(user => { if (user) { authContainer.style.display = 'none'; gameContainer.style.display = 'flex'; initializeGame(user); } else { authContainer.style.display = 'flex'; gameContainer.style.display = 'none'; if (gameLoopTimeout) clearTimeout(gameLoopTimeout); if (countdownInterval) clearInterval(countdownInterval); } });
+        loginForm.addEventListener('submit', (e) => { e.preventDefault(); auth.signInWithEmailAndPassword(e.target.elements['login-email'].value, e.target.elements['login-password'].value).catch(err => { document.getElementById('login-message').textContent = err.message; }); });
+        signupForm.addEventListener('submit', (e) => { e.preventDefault(); const name = e.target.elements['signup-name'].value; if (!name) { document.getElementById('signup-message').textContent = "Please enter name."; return; } auth.createUserWithEmailAndPassword(e.target.elements['signup-email'].value, e.target.elements['signup-password'].value).then(cred => database.ref('users/' + cred.user.uid).set({ name: name, email: cred.user.email, wallet: 0.00 })).catch(err => { document.getElementById('signup-message').textContent = err.message; }); });
+        logoutBtn.addEventListener('click', () => auth.signOut());
+
+        // =========================================================
+        // === मुख्य गेम का लॉजिक ===
+        // =========================================================
+        function initializeGame(user) {
+            const userId = user.uid;
+            
+            const walletContainer = document.getElementById('wallet-container');
+            const depositModal = document.getElementById('deposit-modal');
+            const qrCodeModal = document.getElementById('qr-code-modal');
+            const withdrawalModal = document.getElementById('withdrawal-modal');
+            const openWithdrawalBtn = document.getElementById('withdrawal-container');
+            const closeDepositBtn = document.getElementById('close-deposit-modal');
+            const depositAmountInput = document.getElementById('deposit-amount');
+            const quickDepositBtns = document.querySelectorAll('.quick-deposit-btn');
+            const showQrBtn = document.getElementById('show-qr-btn');
+            const depositMessage = document.getElementById('deposit-message');
+            const closeQrBtn = document.getElementById('close-qr-modal');
+            const qrAmountSpan = document.getElementById('qr-amount');
+            const closeWithdrawalBtn = document.getElementById('close-withdrawal-modal');
+            const processWithdrawalBtn = document.getElementById('process-withdrawal-btn');
+            const withdrawalAmountInput = document.getElementById('withdrawal-amount');
+            const upiIdInput = document.getElementById('upi-id');
+            const withdrawalMessage = document.getElementById('withdrawal-message');
+            
+            let walletBalance = 0.00;
+            const walletRef = database.ref(`users/${userId}/wallet`);
+            const requestsRef = database.ref(`users/${userId}/requests`);
+
+            walletRef.on('value', (snapshot) => {
+                walletBalance = parseFloat(snapshot.val() || 0);
+                document.getElementById('wallet-balance').textContent = `₹${walletBalance.toFixed(2)}`;
+            });
+            
+            walletContainer.addEventListener('click', () => { 
+                depositModal.style.display = 'flex';
+                depositMessage.textContent = '';
+                depositAmountInput.value = '';
+            });
+            closeDepositBtn.addEventListener('click', () => depositModal.style.display = 'none');
+            quickDepositBtns.forEach(btn => {
+                btn.addEventListener('click', () => depositAmountInput.value = btn.dataset.amount);
+            });
+
+            showQrBtn.addEventListener('click', () => {
+                const amount = parseFloat(depositAmountInput.value);
+                if (isNaN(amount) || amount <= 0) {
+                    depositMessage.textContent = "Please enter a valid amount.";
+                    depositMessage.style.color = '#e63946';
+                    return;
+                }
+                const newRequest = {
+                    type: 'deposit', amount: amount, status: 'Pending',
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                };
+                requestsRef.push(newRequest);
+                
+                qrAmountSpan.textContent = `₹${amount.toFixed(2)}`;
+                depositModal.style.display = 'none';
+                qrCodeModal.style.display = 'flex';
+            });
+            closeQrBtn.addEventListener('click', () => qrCodeModal.style.display = 'none');
+
+            openWithdrawalBtn.addEventListener('click', () => {
+                withdrawalModal.style.display = 'flex';
+                withdrawalMessage.textContent = '';
+                withdrawalAmountInput.value = '';
+                upiIdInput.value = '';
+            });
+            closeWithdrawalBtn.addEventListener('click', () => withdrawalModal.style.display = 'none');
+            
+            processWithdrawalBtn.addEventListener('click', () => {
+                const amount = parseFloat(withdrawalAmountInput.value);
+                const upiId = upiIdInput.value.trim();
+                if (isNaN(amount) || amount <= 0 || amount > walletBalance || upiId === '') {
+                    withdrawalMessage.textContent = "Invalid details or insufficient funds.";
+                    withdrawalMessage.style.color = '#e63946';
+                    return;
+                }
+                const newRequest = {
+                    type: 'withdrawal', amount: amount, upiId: upiId,
+                    status: 'Pending', timestamp: firebase.database.ServerValue.TIMESTAMP
+                };
+                requestsRef.push(newRequest).then(() => {
+                    walletBalance -= amount;
+                    walletRef.set(walletBalance);
+                    withdrawalMessage.textContent = "Request submitted!";
+                    withdrawalMessage.style.color = '#28a745';
+                    setTimeout(() => withdrawalModal.style.display = 'none', 2000);
+                }).catch(err => {
+                    withdrawalMessage.textContent = `Error: ${err.message}`;
+                    withdrawalMessage.style.color = '#e63946';
+                });
+            });
+
+            function renderPendingRequests(requests) {
+                const requestsList = document.getElementById('requests-list');
+                requestsList.innerHTML = '';
+                if (requests.length === 0) {
+                    requestsList.innerHTML = '<li style="text-align: center; color: #888; padding: 10px;">No requests</li>';
+                    return;
+                }
+                requests.forEach(req => {
+                    const li = document.createElement('li');
+                    li.className = 'request-item';
+                    const typeClass = req.type.toLowerCase();
+                    const statusClass = `status-${req.status.toLowerCase()}`;
+                    li.innerHTML = `<div class="request-details"><span class="request-type ${typeClass}">${req.type.charAt(0).toUpperCase()}</span><span>₹${req.amount.toFixed(2)}</span></div><span class="request-status ${statusClass}">${req.status}</span>`;
+                    requestsList.appendChild(li);
+                });
+            }
+            requestsRef.orderByChild('timestamp').limitToLast(5).on('value', snapshot => {
+                const requests = [];
+                snapshot.forEach(child => { requests.push({ id: child.key, ...child.val() }); });
+                renderPendingRequests(requests.reverse());
+            });
+
+            // =======================================================
+            // एविएटर गेम का मुख्य लॉजिक
+            const airplaneContainer = document.getElementById('airplane-container');
+            const multiplierValue = document.getElementById('multiplier-value');
+            const crashText = document.getElementById('crash-text');
+            const bettingPanels = document.querySelectorAll('.betting-panel');
+            let gameState = "ended", multiplier = 1.00;
+            let currentBets = [ { placed: false }, { placed: false } ];
+            const predefinedCrashPoints = [1.05, 1.50, 2.00, 1.80, 1.00, 3.80, 4.00, 5.00, 1.00, 2.5, 6.2];
+            let crashPointIndex = 0;
+            let currentGameInterval;
+            
+            let forcedCrashPoint = 0;
+            const gameControlRef = database.ref('gameControl/nextCrashPoint');
+            gameControlRef.on('value', (snapshot) => {
+                forcedCrashPoint = parseFloat(snapshot.val() || 0);
+            });
+            
+            bettingPanels.forEach((panel, index) => {
+                const betAmountInput = panel.querySelector('.bet-amount');
+                panel.querySelectorAll('.quick-bet-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        betAmountInput.value = btn.dataset.amount;
+                    });
+                });
+                panel.querySelector('.bet-button').addEventListener('click', () => handleBet(index));
+                panel.querySelector('.cashout-button').addEventListener('click', () => handleCashout(index));
+            });
+            
+            function handleBet(panelIndex) { if (gameState !== 'waiting') return; const betAmount = parseFloat(bettingPanels[panelIndex].querySelector('.bet-amount').value); if (isNaN(betAmount) || betAmount <= 0 || betAmount > walletBalance) { alert(betAmount > walletBalance ? "Insufficient funds." : "Invalid bet amount."); return; } walletBalance -= betAmount; walletRef.set(walletBalance); currentBets[panelIndex] = { amount: betAmount, placed: true, cashedOut: false, win: 0 }; updatePanelForWaitingBet(panelIndex); }
+            function handleCashout(panelIndex) { if (gameState !== 'running' || !currentBets[panelIndex].placed || currentBets[panelIndex].cashedOut) return; const bet = currentBets[panelIndex]; bet.cashedOut = true; bet.win = bet.amount * multiplier; walletBalance += bet.win; walletRef.set(walletBalance); updatePanelAfterCashout(panelIndex, bet.win); }
+            function gameCycle() { resetUIForNewRound(); startCountdown(5); }
+            function startCountdown(seconds) { gameState = "waiting"; enableBetting(); multiplierValue.classList.add('countdown-text'); let counter = seconds; if (countdownInterval) clearInterval(countdownInterval); countdownInterval = setInterval(() => { if (counter > 0) { multiplierValue.textContent = `Next round in ${counter}s`; counter--; } else { clearInterval(countdownInterval); multiplierValue.classList.remove('countdown-text'); startFlight(); } }, 1000); }
+            
+            function startFlight() { 
+                gameState = "running"; 
+                disableBettingAndShowCashout(); 
+                const crashPoint = (forcedCrashPoint > 1) ? forcedCrashPoint : predefinedCrashPoints[crashPointIndex++ % predefinedCrashPoints.length];
+                if (forcedCrashPoint > 1) {
+                    gameControlRef.set(0);
+                    forcedCrashPoint = 0;
+                }
+                currentGameInterval = setInterval(() => { multiplier += 0.01; updateFlightUI(); updateCashoutButtons(); if (multiplier >= crashPoint) { clearInterval(currentGameInterval); multiplier = crashPoint; updateFlightUI(); updateCashoutButtons(); processEndRound(); } }, 50); 
+            }
+            
+            function processEndRound() { 
+                gameState = "crashed"; 
+                airplaneContainer.style.display = 'none'; 
+                crashText.style.display = 'block';
+                crashText.textContent = 'Flew Away At';
+                multiplierValue.textContent = `${multiplier.toFixed(2)}x`;
+                multiplierValue.style.color = '#e63946'; 
+                
+                bettingPanels.forEach((panel, index) => { 
+                    const bet = currentBets[index]; 
+                    if (bet.placed && !bet.cashedOut) {
+                        panel.querySelector('.panel-message').textContent = `Lost ₹${bet.amount.toFixed(2)}`; 
+                        panel.querySelector('.panel-message').style.color = '#e63946'; 
+                    }
+                    panel.querySelector('.cashout-button').style.display = 'none'; 
+                }); 
+                gameLoopTimeout = setTimeout(gameCycle, 3000); 
+            }
+
+            function updateFlightUI() { if(gameState === 'running'){ multiplierValue.textContent = `${multiplier.toFixed(2)}x`; } const progress = Math.min((multiplier - 1) / 10, 1); const xPos = 10 + progress * (airplaneContainer.parentElement.offsetWidth - 50); const yPos = 5 + progress * 80; airplaneContainer.style.left = `${xPos}px`; airplaneContainer.style.bottom = `${yPos}px`; }
+            function updateCashoutButtons() { bettingPanels.forEach((panel, index) => { const bet = currentBets[index]; if (bet.placed && !bet.cashedOut) { const cashoutButton = panel.querySelector('.cashout-button'); const potentialWin = bet.amount * multiplier; cashoutButton.textContent = `Cash Out ₹${potentialWin.toFixed(2)}`; } }); }
+            
+            function resetUIForNewRound() { 
+                if (countdownInterval) clearInterval(countdownInterval); 
+                multiplier = 1.00; 
+                airplaneContainer.style.display = 'block'; 
+                airplaneContainer.style.transition = 'none'; 
+                airplaneContainer.style.transform = 'none'; 
+                airplaneContainer.style.left = '10px'; 
+                airplaneContainer.style.bottom = '5px';
+                
+                crashText.style.display = 'none';
+                multiplierValue.classList.remove('countdown-text'); 
+                multiplierValue.style.color = '#ffffff'; 
+                multiplierValue.textContent = '1.00x';
+
+                currentBets = [ { placed: false }, { placed: false } ]; 
+                bettingPanels.forEach(panel => { 
+                    const betButton = panel.querySelector('.bet-button'); 
+                    betButton.style.display = 'block'; 
+                    betButton.disabled = true; 
+                    betButton.classList.remove('waiting-bet'); 
+                    betButton.textContent = 'Place Bet'; 
+                    panel.querySelector('.cashout-button').style.display = 'none'; 
+                    panel.querySelector('.panel-message').textContent = ''; 
+                    panel.querySelector('.panel-message').style.color = '#d1d5db'; 
+                }); 
+            }
+            
+            function enableBetting() { bettingPanels.forEach((panel, index) => { if (!currentBets[index].placed) panel.querySelector('.bet-button').disabled = false; }); }
+            function disableBettingAndShowCashout() { bettingPanels.forEach((panel, index) => { panel.querySelector('.bet-button').disabled = true; if (currentBets[index].placed) { panel.querySelector('.bet-button').style.display = 'none'; panel.querySelector('.cashout-button').style.display = 'block'; panel.querySelector('.panel-message').textContent = ''; } }); }
+            function updatePanelForWaitingBet(panelIndex) { const betButton = bettingPanels[panelIndex].querySelector('.bet-button'); betButton.textContent = 'Waiting...'; betButton.classList.add('waiting-bet'); betButton.disabled = true; bettingPanels[panelIndex].querySelector('.panel-message').textContent = ''; }
+            function updatePanelAfterCashout(panelIndex, winAmount) { const panel = bettingPanels[panelIndex]; panel.querySelector('.cashout-button').style.display = 'none'; panel.querySelector('.panel-message').textContent = `You won ₹${winAmount.toFixed(2)}!`; panel.querySelector('.panel-message').style.color = '#28a745'; }
+
+            gameCycle();
+        }
+    </script>
+</body>
+</html>
